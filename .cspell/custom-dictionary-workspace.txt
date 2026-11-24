@@ -277,6 +277,7 @@ foxess
 foxesscloud
 frameon
 freephase
+frombuffer
 fromisoformat
 fronius
 funcs
@@ -683,6 +684,7 @@ sigen
 sigencloud
 sigenergy
 sigenstor
+sizeof
 skynet
 Slee
 slugified
@@ -753,6 +755,8 @@ thirdparty
 threadpool
 threadpoolctl
 tickfont
+ticktext
+tickvals
 timea
 timeb
 timec
@@ -791,6 +795,7 @@ tzpath
 tzset
 unasserted
 uncalibrated
+uncancellable
 uncompilable
 unconfigured
 underivable
@@ -809,6 +814,7 @@ unpushed
 unreachability
 unredacted
 unregisters
+unrelate
 unrepresentable
 unreproduced
 unsmoothed
@@ -856,6 +862,7 @@ xrtkq
 xtest
 xticks
 xxabcdefyy
+yanchor
 yaxis
 yaxistooltip
 yday
@@ -868,5 +875,6 @@ zappi
 zappis
 zaxis
 zcat
+zeroline
 zigbee
 zoneinfo

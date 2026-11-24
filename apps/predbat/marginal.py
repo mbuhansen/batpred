@@ -54,7 +54,8 @@ class Marginal:
 
         car_charging_slots replaces the modelled car slots (car_charging_slots_model()) for this run, so a
         caller can price moving car charge between slots. The kernel's static cache holds the car slots,
-        so it is not used for such a run - a context built from it would silently keep the old slots.
+        so it is not used for such a run - a context built from it would silently keep the old slots, and
+        neither is the baseline's car slot cancel table (car_cancel), which describes the modelled slots.
         """
         if car_charging_slots is not None:
             kernel_static_cache = None
@@ -73,6 +74,9 @@ class Marginal:
             modified_load,
             kernel_static_cache=kernel_static_cache,
             car_charging_slots=car_charging_slots if car_charging_slots is not None else self.car_charging_slots_model(),
+            # The baseline's car slot cancel table, so a slot the plan cancels for an export stays cancelled here too and the
+            # difference is the extra load alone. It describes the modelled slots, so not for a run with slots of its own.
+            car_cancel=getattr(getattr(self, "prediction", None), "car_cancel", None) if car_charging_slots is None else None,
         )
         new_metric, _import_battery, _import_house, _export, _soc_min, final_soc, _soc_min_minute, _cycle, _metric_keep, final_iboost, *_ = pred.run_prediction(
             self.charge_limit_best,
