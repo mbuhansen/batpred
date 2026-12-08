@@ -596,6 +596,54 @@ def test_apply_modes_writes():
     return failures
 
 
+def test_override_blocks_new_borrow():
+    """An override's backoff holds off a fresh borrow too, so the loadpoint is never stranded in off"""
+    print("**** Running Test: evcc_override_blocks_new_borrow ****")
+    failures = []
+    api = MockEvccAPI(host="http://evcc", control=True, mode_refresh_minutes=15, override_minutes=60)
+    api.state = {"loadpoints": [dict(SAMPLE_STATE["loadpoints"][0], mode=EVCC_MODE_SMART, alwaysCharge="off", connected=True)], "vehicles": SAMPLE_STATE["vehicles"]}
+    api.state_time = api.now_utc
+    api.loadpoint_map = {0: 0}
+    writes = []
+
+    async def fake_set_mode(loadpoint_id, mode):
+        """Record the write instead of performing it."""
+        writes.append((loadpoint_id, mode))
+        return True
+
+    api.client.set_mode = fake_set_mode
+
+    # A grid slot borrows smart for now
+    api.entities["sensor.predbat_car_charging_mode"] = {"state": "now", "attributes": {"reason": "grid_slot"}}
+    run_async(api.apply_modes())
+    check("borrowed_now", writes, [(1, EVCC_MODE_NOW)], failures)
+
+    # evcc goes back to smart on its own: an override, the borrow is dropped and the backoff starts
+    api.state["loadpoints"][0]["mode"] = EVCC_MODE_SMART
+    run_async(api.apply_modes())
+    check("override_dropped", api.restore_mode.get(0), None, failures)
+
+    # The plan turns to an export a minute later: no new borrow while the backoff runs
+    api.entities["sensor.predbat_car_charging_mode"] = {"state": "off", "attributes": {"reason": "export_better"}}
+    run_async(api.apply_modes())
+    check("no_borrow_in_backoff", writes, [(1, EVCC_MODE_NOW)], failures)
+    check("no_borrow_reason", api.entities["sensor.predbat_evcc_target_mode"]["attributes"]["reason"], "overridden", failures)
+    check("still_smart", api.state["loadpoints"][0]["mode"], EVCC_MODE_SMART, failures)
+
+    # Once the backoff has expired the loadpoint is borrowed again, from smart, with smart owed back
+    api.override_until[0] = api.now_utc - timedelta(minutes=1)
+    run_async(api.apply_modes())
+    check("borrow_after_backoff", writes[-1], (1, EVCC_MODE_OFF), failures)
+    check("smart_owed", api.restore_mode.get(0), EVCC_MODE_SMART, failures)
+
+    # And the next grid slot can still take it, because the borrow was kept
+    api.state["loadpoints"][0]["mode"] = EVCC_MODE_OFF
+    api.entities["sensor.predbat_car_charging_mode"] = {"state": "now", "attributes": {"reason": "grid_slot"}}
+    run_async(api.apply_modes())
+    check("slot_after_export", writes[-1], (1, EVCC_MODE_NOW), failures)
+    return failures
+
+
 def test_smart_mode_schema():
     """evcc 0.316+ reports smart for pv and minpv - it is borrowed from and handed back as smart"""
     print("**** Running Test: evcc_smart_mode ****")
@@ -1306,6 +1354,7 @@ def test_evcc(my_predbat=None):
         test_override_detection,
         test_apply_modes_writes,
         test_only_borrows_a_resting_loadpoint,
+        test_override_blocks_new_borrow,
         test_smart_mode_schema,
         test_only_plans_for_a_known_car,
         test_guest_car_battery_hold,

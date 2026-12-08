@@ -1116,6 +1116,15 @@ class EvccAPI(ComponentBase):
             self.takeover_dirty = True
             self.log("EvccAPI: car {} takeover ended ({})".format(car_n, why))
 
+    def override_active(self, car_n):
+        """Return True while an override backoff is running for this car, clearing one that has expired."""
+        until = self.override_until.get(car_n)
+        if until and self.now_utc < until:
+            return True
+        if until:
+            self.override_until.pop(car_n, None)
+        return False
+
     def detect_override(self, car_n, observed):
         """
         Detect that somebody changed the mode outside Predbat and back off for a while.
@@ -1123,11 +1132,8 @@ class EvccAPI(ComponentBase):
         The backoff is cleared on a disconnect->connect transition: a new session is a new intent,
         so Predbat resumes control for the next car rather than staying overridden forever.
         """
-        until = self.override_until.get(car_n)
-        if until and self.now_utc < until:
+        if self.override_active(car_n):
             return True
-        if until:
-            self.override_until.pop(car_n, None)
 
         last = self.written_mode.get(car_n)
         if last is not None and observed is not None and observed != last and self.override_minutes:
@@ -1180,6 +1186,12 @@ class EvccAPI(ComponentBase):
                 # Only mid-episode is there anything to override - outside one Predbat is not writing,
                 # so a mode the user sets is simply the state it will next borrow from, or not
                 self.drop_takeover(car_n, "overridden in evcc")
+                target, reason = None, "overridden"
+            elif target and not self.restore_mode.get(car_n) and self.override_active(car_n):
+                # The backoff holds off a new borrow too. Taking the loadpoint again straight after the
+                # user moved it means the next cycle reads the still-running backoff as an override of
+                # that borrow and drops it - stranding the loadpoint in whatever was written, off for an
+                # export, with nothing owed back and every later grid slot refused as not_resting
                 target, reason = None, "overridden"
 
             if target:
