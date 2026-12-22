@@ -2396,8 +2396,9 @@ class Fetch:
                 # Keep an early battery charge running across the rebuild, see plan_car_battery_early
                 self.car_charging_slots[car_n] = self.car_battery_early_reapply(car_n, self.car_charging_slots[car_n])
                 self.car_planned_by_predbat.add(car_n)
-            elif car_n in self.car_charging_plan_external and self.car_charging_now[car_n]:
-                self.log("Car {} is charging but its charger has no plan for it, so no grid charging is planned".format(car_n))
+            elif car_n in self.car_charging_plan_external and (self.car_charging_now[car_n] or (car_n < len(self.car_charging_plugged) and self.car_charging_plugged[car_n])):
+                # Plugged in (or charging on its own) with no plan from the charger that owns the plans - not "unplugged"
+                self.log("Car {} is plugged in but its charger has no plan for it, so no grid charging is planned".format(car_n))
             else:
                 self.log("Car {} charging is not planned as it is not plugged in".format(car_n))
 
