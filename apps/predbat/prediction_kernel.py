@@ -37,12 +37,17 @@ from utils import in_car_slot, in_iboost_slot
 # PkContext; ABI 12 (main) the rate grid curve rows; ABI 14 is both. ABI 15 (fork): the fork's car solar diversion fields alongside ABI 14.
 # ABI 15 (main): inverter_reserve_full_only_above_80 follows inverter_support_feedin_first in PkContext (#6423). ABI 16: both.
 # ABI 16 (main): site_import_limit follows pv_ac_limit in PkContext (#5490). ABI 17: the fork's ABI 16 merged with it.
-KERNEL_ABI_VERSION = 17
+# ABI 17 (main): calculate_export_on_pv is removed from PkContext (GH#6841). ABI 18 (main): export_charge_slot_minutes follows
+# has_iboost_plan in PkContext (#6553). ABI 19: the fork's ABI 17 merged with both.
+KERNEL_ABI_VERSION = 19
 # Parity 22 (car cancel branch): an export over a cancellable car slot cancels it - car load off, buy-back penalty, dispatch rate reverted -
 # merged with main's parity 20. Parity 23 (main): the battery rate grids. Parity 24: both. Parity 25 (fork): the fork's car solar diversion on top.
 # Parity 25 (main): a Powerwall hold in the 81-96% band charges its grid top-up losses to metric_keep (#6423). Parity 26: both.
 # Parity 26 to 28 (main): the site import limit caps the charge window's charge rate (#5490). Parity 29: the fork's parity 26 merged with it.
-KERNEL_PARITY_REVISION = 29
+# Parity 29 (main): the calculate_export_on_pv penalty on a forced export while PV is generating is removed (GH#6841).
+# Parity 30 (main): with export-on-charge off, active exports clip charge windows out to whole plan slots (#6553).
+# Parity 31: the fork's parity 29 merged with both.
+KERNEL_PARITY_REVISION = 31
 
 # Maximum number of cars supported by the kernel (PK_MAX_CARS in prediction_kernel.cpp)
 KERNEL_MAX_CARS = PREDBAT_MAX_CARS
@@ -148,7 +153,6 @@ class PkContext(ctypes.Structure):
         ("set_export_window", ctypes.c_int32),
         ("set_discharge_during_charge", ctypes.c_int32),
         ("set_export_low_power", ctypes.c_int32),
-        ("calculate_export_on_pv", ctypes.c_int32),
         ("inverter_can_charge_during_export", ctypes.c_int32),
         ("inverter_support_feedin_first", ctypes.c_int32),
         ("inverter_reserve_full_only_above_80", ctypes.c_int32),
@@ -168,6 +172,7 @@ class PkContext(ctypes.Structure):
         ("iboost_on_export", ctypes.c_int32),
         ("has_rate_gas", ctypes.c_int32),
         ("has_iboost_plan", ctypes.c_int32),
+        ("export_charge_slot_minutes", ctypes.c_int32),
     ]
 
 
@@ -932,7 +937,6 @@ def create_kernel_context(pred, static_cache=None):
         ctx.set_export_window = 1 if pred.set_export_window else 0
         ctx.set_discharge_during_charge = 1 if pred.set_discharge_during_charge else 0
         ctx.set_export_low_power = 1 if pred.set_export_low_power else 0
-        ctx.calculate_export_on_pv = 1 if pred.calculate_export_on_pv else 0
         ctx.inverter_can_charge_during_export = 1 if pred.inverter_can_charge_during_export else 0
         ctx.inverter_support_feedin_first = 1 if pred.inverter_support_feedin_first else 0
         ctx.inverter_reserve_full_only_above_80 = 1 if pred.inverter_reserve_full_only_above_80 else 0
@@ -950,6 +954,7 @@ def create_kernel_context(pred, static_cache=None):
         ctx.iboost_on_export = 1 if pred.iboost_on_export else 0
         ctx.has_rate_gas = 1 if pred.rate_gas else 0
         ctx.has_iboost_plan = 1 if pred.iboost_plan else 0
+        ctx.export_charge_slot_minutes = pred.export_charge_slot_minutes
 
         handle = lib.pk_context_create(ctypes.byref(ctx))
         if handle:
